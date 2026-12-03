@@ -99,6 +99,10 @@ void hook_tooltip_awake(void* self, const void* method) noexcept {
 
         void* content = read_field<void*>(self, off::Tooltip_TooltipContent);
         if (is_unity_alive(content)) {
+            // 清空预制体残留的 "dsfse" 默认占位文字
+            using fn_set_text = void (*)(void*, Il2CppString*, const void*);
+            fn_at<fn_set_text>(rva::TMP_Text_set_text)(content, new_il2cpp_string(""), nullptr);
+
             using fn_set_ov = void (*)(void*, int32_t, const void*);
             fn_at<fn_set_ov>(rva::TMP_Text_set_overflowMode)(content, off::kTextOverflowModes_Page, nullptr);
         }
@@ -134,7 +138,8 @@ void hook_tooltip_lateupdate(void* self, const void* method) noexcept {
             }
         }
 
-        // 1. 限高 ≤ 95% 屏高，保证超长 Tooltip 在小屏 iPhone 8P/SE3 上不溢出屏幕
+        // 1. 自适应高度：内容未超屏时交由 ContentSizeFitter(PreferredSize=2) 完整撑开防吞字；
+        //    仅当超过 90% 屏高时切换 Unconstrained(0) 限高并触发 Page 分页
         void* screen_rect = read_field<void*>(self, off::Tooltip_ScreenRect);
         void* vlg = get_component_by_type(self, s_type_vlg);
         void* rect_tr = read_field<void*>(self, off::Tooltip_TooltipRect);
@@ -146,19 +151,24 @@ void hook_tooltip_lateupdate(void* self, const void* method) noexcept {
             using fn_get_pref = float (*)(void*, const void*);
             using fn_get_sd = void (*)(void*, Vector2*, const void*);
             using fn_set_sd = void (*)(void*, Vector2*, const void*);
+            using fn_set_fit = void (*)(void*, int32_t, const void*);
 
             Rect sr{};
             fn_at<fn_get_rect>(rva::RectTransform_get_rect_Injected)(screen_rect, &sr, nullptr);
             float pref_h = fn_at<fn_get_pref>(rva::LayoutGroup_get_preferredHeight)(vlg, nullptr);
             float max_h = sr.m_Height * 0.92f;
-            float target_h = (pref_h < max_h) ? pref_h : max_h;
-            if (target_h > 32.0f) {
+            if (pref_h > max_h && max_h > 64.0f) {
+                if (is_unity_alive(fitter)) {
+                    fn_at<fn_set_fit>(rva::ContentSizeFitter_set_verticalFit)(fitter, off::kFitMode_Unconstrained, nullptr);
+                }
                 Vector2 sd{};
                 fn_at<fn_get_sd>(rva::RectTransform_get_sizeDelta_Injected)(rect_tr, &sd, nullptr);
-                if (std::fabs(sd.y - target_h) > 0.5f) {
-                    sd.y = target_h;
+                if (std::fabs(sd.y - max_h) > 0.5f) {
+                    sd.y = max_h;
                     fn_at<fn_set_sd>(rva::RectTransform_set_sizeDelta_Injected)(rect_tr, &sd, nullptr);
                 }
+            } else if (is_unity_alive(fitter)) {
+                fn_at<fn_set_fit>(rva::ContentSizeFitter_set_verticalFit)(fitter, 2 /* PreferredSize */, nullptr);
             }
         }
 

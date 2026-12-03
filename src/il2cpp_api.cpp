@@ -140,6 +140,15 @@ std::string read_localized_string_ptr(const LocalizedString* ls) noexcept {
     if (ls->LocalizedText && ls->LocalizedText->length > 0) {
         return il2cpp_string_to_utf8(ls->LocalizedText);
     }
+    // 关键修复：LocalizedText 为懒加载缓存，平时为 null，必须通过 LocalizationManager.GetText 查当前简体中文词典
+    if (ls->LocalizationKey && ls->LocalizationKey->length > 0) {
+        using fn_get_text = bool (*)(Il2CppString*, Il2CppString**, const void*);
+        Il2CppString* localized = nullptr;
+        bool ok = fn_at<fn_get_text>(rva::LocalizationManager_GetText)(ls->LocalizationKey, &localized, nullptr);
+        if (ok && localized && localized->length > 0) {
+            return il2cpp_string_to_utf8(localized);
+        }
+    }
     if (ls->DefaultText && ls->DefaultText->length > 0) {
         return il2cpp_string_to_utf8(ls->DefaultText);
     }
@@ -155,7 +164,7 @@ std::string read_localized_string(const void* obj, size_t offset) noexcept {
 
 void* find_class(const char* assembly_name, const char* ns, const char* name) noexcept {
     if (!p_domain_get || !p_domain_get_assemblies || !p_assembly_get_image ||
-        !p_image_get_name || !p_class_from_name) {
+        !p_image_get_name || !p_class_from_name || !name) {
         return nullptr;
     }
     void* domain = p_domain_get();
@@ -163,15 +172,27 @@ void* find_class(const char* assembly_name, const char* ns, const char* name) no
     size_t count = 0;
     void** assemblies = p_domain_get_assemblies(domain, &count);
     if (!assemblies) return nullptr;
+    const char* ns_str = ns ? ns : "";
+
+    // 第一趟：按指定程序集名精确或去后缀匹配
+    if (assembly_name) {
+        for (size_t i = 0; i < count; ++i) {
+            void* img = p_assembly_get_image(assemblies[i]);
+            if (!img) continue;
+            const char* img_name = p_image_get_name(img);
+            if (!img_name) continue;
+            if (std::strcmp(img_name, assembly_name) == 0 || std::strstr(img_name, assembly_name) != nullptr) {
+                void* klass = p_class_from_name(img, ns_str, name);
+                if (klass) return klass;
+            }
+        }
+    }
+    // 第二趟：全程序集兜底扫描（兼容 iOS IL2CPP 去掉 .dll 后缀或程序集拆分）
     for (size_t i = 0; i < count; ++i) {
         void* img = p_assembly_get_image(assemblies[i]);
         if (!img) continue;
-        const char* img_name = p_image_get_name(img);
-        if (!img_name) continue;
-        if (assembly_name == nullptr || std::strcmp(img_name, assembly_name) == 0) {
-            void* klass = p_class_from_name(img, ns ? ns : "", name);
-            if (klass) return klass;
-        }
+        void* klass = p_class_from_name(img, ns_str, name);
+        if (klass) return klass;
     }
     return nullptr;
 }

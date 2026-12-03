@@ -54,6 +54,18 @@ std::string get_card_display_name(void* card_base, void* card_model) noexcept {
     return {};
 }
 
+// 常见英文耐久属性名汉化兜底（防止部分无 LocalizationKey 的卡牌显示生僻英文）
+std::string translate_common_en_label(const std::string& raw, const char* fallback_zh) noexcept {
+    if (raw.empty()) return fallback_zh;
+    std::string lo = to_lower_ascii(raw);
+    if (lo == "spoilage" || lo == "freshness" || lo == "decay") return zh::kSpoilage;
+    if (lo == "usage" || lo == "durability" || lo == "uses" || lo == "wear") return zh::kUsage;
+    if (lo == "fuel" || lo == "fire" || lo == "burn") return zh::kFuel;
+    if (lo == "progress" || lo == "charges" || lo == "growth") return zh::kProgress;
+    if (lo == "liquid" || lo == "water") return zh::kLiquid;
+    return raw;
+}
+
 // 格式化单条耐久/属性（当前/上限、总速率、预计满/空耗时、OnZero/OnFull 预告）
 void append_durability_line(
     std::vector<std::string>& lines,
@@ -71,8 +83,9 @@ void append_durability_line(
     if (max_val <= 0.0f) {
         max_val = read_field<float>(dur_stat, off::DurabilityStat_FloatValue);
     }
-    std::string label = read_localized_string(dur_stat, off::DurabilityStat_CardStatName);
-    if (label.empty()) label = default_label;
+    std::string label = translate_common_en_label(
+        read_localized_string(dur_stat, off::DurabilityStat_CardStatName),
+        default_label);
 
     std::string val_str = fmt_float(cur_val, false, 1);
     if (max_val > 0.0f) {
@@ -279,29 +292,31 @@ void reset_card_mod_cache() noexcept {
 }
 
 void hook_card_onhoverenter(void* self, const void* method) noexcept {
+    // Prefix 模式：直接通过原生 TooltipProvider.SetTooltip 写入 self->MyTooltip，
+    // 再交由原版 OnHoverEnter 优雅送入 Tooltip.AddTooltip（彻底根治 dsfse 占位与 Priority 冲突）
+    try {
+        if (is_unity_alive(self)) {
+            std::string detail = build_card_detail_text(self);
+            if (!detail.empty()) {
+                void* model = read_field<void*>(self, off::InGameCardBase_CardModel);
+                std::string title = get_card_display_name(self, model);
+                std::string rich_body = "<size=78%>" + detail + "</size>";
+
+                using fn_set_tt = void (*)(void*, Il2CppString*, Il2CppString*, Il2CppString*, int32_t, const void*);
+                fn_at<fn_set_tt>(rva::TooltipProvider_SetTooltip)(
+                    self,
+                    new_il2cpp_string(title),
+                    new_il2cpp_string(rich_body),
+                    new_il2cpp_string(""),
+                    0,
+                    nullptr);
+            }
+        }
+    } catch (...) {}
+
     if (g_orig_card_onhoverenter) {
         g_orig_card_onhoverenter(self, method);
     }
-    try {
-        if (!is_unity_alive(self)) return;
-        std::string detail = build_card_detail_text(self);
-        if (detail.empty()) return;
-
-        void* model = read_field<void*>(self, off::InGameCardBase_CardModel);
-        std::string title = get_card_display_name(self, model);
-
-        void* tt = g_card_tooltip.get();
-        if (!tt) {
-            tt = create_tooltip_text(title, detail, 0);
-            if (!tt) return;
-            g_card_tooltip.set(tt);
-        } else {
-            update_tooltip_text(tt, title, detail);
-        }
-
-        using fn_add_tt = void (*)(void*, const void*);
-        fn_at<fn_add_tt>(rva::Tooltip_AddTooltip)(tt, nullptr);
-    } catch (...) {}
 }
 
 void hook_card_onhoverexit(void* self, const void* method) noexcept {

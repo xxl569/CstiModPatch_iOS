@@ -400,6 +400,7 @@ namespace rva {
 
     constexpr uint32_t CardVisualsManager_GetPrefab = 0x0CA2B78;
     constexpr uint32_t InGameCardBase_set_BlocksRaycasts = 0x0D36AA4;
+    constexpr uint32_t LocalizationManager_GetText  = 0x0C53B3C;
 
     // Tooltip & UI
     constexpr uint32_t Tooltip_AddTooltip            = 0x0C89554;

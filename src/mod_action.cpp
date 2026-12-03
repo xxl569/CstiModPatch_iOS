@@ -239,22 +239,32 @@ void hook_dismantle_onhoverenter(void* self, const void* method) noexcept {
         if (sections.empty()) return;
 
         std::string title = action ? read_localized_string(action, off::CardAction_ActionName) : "";
-        std::string body;
+        std::string body = "<size=78%>";
         for (size_t i = 0; i < sections.size(); ++i) {
             if (i > 0) body += "\n";
             body += sections[i];
         }
+        body += "</size>";
 
-        void* tt = g_action_tooltip.get();
-        if (!tt) {
-            tt = create_tooltip_text(title, body, 0);
-            if (!tt) return;
-            g_action_tooltip.set(tt);
+        // 直接写入按钮自身的 TooltipProvider.MyTooltip（若原版已有描述则保留并追加，避免双 Tooltip 竞争）
+        void* my_tt = read_field<void*>(self, off::TooltipProvider_MyTooltip);
+        if (my_tt) {
+            std::string old_t = il2cpp_string_to_utf8(read_field<Il2CppString*>(my_tt, off::TooltipText_TooltipTitle));
+            std::string old_c = il2cpp_string_to_utf8(read_field<Il2CppString*>(my_tt, off::TooltipText_TooltipContent));
+            if (old_c == "dsfse") old_c.clear();
+            std::string final_t = old_t.empty() ? title : old_t;
+            std::string final_c = old_c.empty() ? body : (old_c + "\n" + body);
+            update_tooltip_text(my_tt, final_t, final_c);
         } else {
-            update_tooltip_text(tt, title, body);
+            using fn_set_tt = void (*)(void*, Il2CppString*, Il2CppString*, Il2CppString*, int32_t, const void*);
+            fn_at<fn_set_tt>(rva::TooltipProvider_SetTooltip)(
+                self, new_il2cpp_string(title), new_il2cpp_string(body), new_il2cpp_string(""), 0, nullptr);
+            void* created = read_field<void*>(self, off::TooltipProvider_MyTooltip);
+            if (created) {
+                using fn_add_tt = void (*)(void*, const void*);
+                fn_at<fn_add_tt>(rva::Tooltip_AddTooltip)(created, nullptr);
+            }
         }
-        using fn_add_tt = void (*)(void*, const void*);
-        fn_at<fn_add_tt>(rva::Tooltip_AddTooltip)(tt, nullptr);
     } catch (...) {}
 }
 
