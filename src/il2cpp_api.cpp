@@ -250,7 +250,12 @@ std::string get_unity_object_name(void* unity_obj) noexcept {
     return il2cpp_string_to_utf8(s);
 }
 
-void* create_tooltip_text(const std::string& title, const std::string& content, int32_t priority) noexcept {
+void* create_tooltip_text(
+    const std::string& title,
+    const std::string& content,
+    int32_t priority,
+    const std::string& hold_text
+) noexcept {
     static void* s_tt_klass = nullptr;
     if (!s_tt_klass) {
         s_tt_klass = find_class("Assembly-CSharp.dll", "", "TooltipText");
@@ -259,16 +264,23 @@ void* create_tooltip_text(const std::string& title, const std::string& content, 
     if (!tt) return nullptr;
     write_value_field<int32_t>(tt, off::TooltipText_Priority, priority);
     write_value_field<float>(tt, off::TooltipText_NormalizedHoldTime, 0.0f);
-    update_tooltip_text(tt, title, content);
+    update_tooltip_text(tt, title, content, hold_text);
     return tt;
 }
 
-void update_tooltip_text(void* tt, const std::string& title, const std::string& content) noexcept {
+void update_tooltip_text(
+    void* tt,
+    const std::string& title,
+    const std::string& content,
+    const std::string& hold_text
+) noexcept {
     if (!tt) return;
     Il2CppString* s_title = new_il2cpp_string(title);
     Il2CppString* s_content = new_il2cpp_string(content);
+    Il2CppString* s_hold = new_il2cpp_string(hold_text);
     set_managed_field(tt, off::TooltipText_TooltipTitle, s_title);
     set_managed_field(tt, off::TooltipText_TooltipContent, s_content);
+    set_managed_field(tt, off::TooltipText_HoldText, s_hold);
 }
 
 void reset_all_scene_caches() noexcept {

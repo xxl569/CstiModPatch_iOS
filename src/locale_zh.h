@@ -1,5 +1,6 @@
 // 编译期内置简体中文词典（零文件 IO，100% 对齐 CstiDetailedCardProgress locale/简体中文.csv）
 #pragma once
+#include <cstdint>
 
 namespace csti::zh {
 
@@ -27,14 +28,16 @@ constexpr const char* kActionWeight          = "权重";
 constexpr const char* kWeight                = "重量";
 constexpr const char* kEst                   = "剩余";
 constexpr const char* kRate                  = "速率";
+constexpr const char* kRecipe                = "菜谱";
 constexpr const char* kProducing             = "产生";
 constexpr const char* kDay                   = "天";
 constexpr const char* kHour                  = "时";
 constexpr const char* kTick                  = "刻";
 constexpr const char* kLiquidQuantityChange  = "液体量";
 constexpr const char* kStatModifier          = "状态修正";
-constexpr const char* kTimeCostModifiers     = "时间消耗";
+constexpr const char* kTimeCostModifiers     = "时间消耗影响";
 constexpr const char* kCardStateChange       = "卡牌状态变更";
+constexpr const char* kGivenCardStateChange  = "发起方卡牌状态变更";
 constexpr const char* kCardDrops             = "卡牌掉落";
 constexpr const char* kTransformInto         = "转变为";
 constexpr const char* kDestroy               = "销毁";
@@ -50,5 +53,25 @@ constexpr const char* kWeaponClash           = "攻击力";
 constexpr const char* kWeaponDamage          = "伤害";
 constexpr const char* kWeaponReach           = "距离";
 constexpr const char* kPaused                = "已暂停";
+constexpr const char* kUnknownCard           = "未知卡牌(可能为环境)";
+
+// CardTypes 枚举紧凑中文标签（对齐 PC 原版 (CardType)CardName 语义）
+inline const char* card_type_name(int32_t card_type) noexcept {
+    switch (card_type) {
+        case 0:  return "物品";
+        case 1:  return "基地";
+        case 2:  return "地点";
+        case 3:  return "事件";
+        case 4:  return "环境";
+        case 5:  return "天气";
+        case 6:  return "手牌";
+        case 7:  return "蓝图";
+        case 8:  return "探索";
+        case 9:  return "液体";
+        case 10: return "设施";
+        case 11: return "灾害";
+        default: return "卡牌";
+    }
+}
 
 } // namespace csti::zh

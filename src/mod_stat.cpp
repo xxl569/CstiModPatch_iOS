@@ -1,8 +1,11 @@
-// 扩展 B-4：状态精确数值 / 上下限 / 速率来源拆解 / 触顶底预估 / 重复动作减益 / 强启隐藏状态检视
-// 严格遵循师父红线：纯原生值类型脏比对节流 + il2cpp_gc_wbarrier_set_field 写屏障
+// 扩展 B-4：状态精确数值（1:1 全量对齐 PC CstiDetailedCardProgress Stat.cs）
+// 覆盖：5 类修正来源（Stat/Card/Character/Perk/TimeOfDay 起止时段）、数值/速率分栏展示、
+// CurrentStatuses.EffectsOnActions 动作耗时影响、UsesNovelty + StalenessMultiplier^n + 恢复刻数、
+// 强启隐藏状态检视并设 InteractionButton.interactable = true、100 帧纯原生脏比对节流
 #include "il2cpp_api.h"
 #include "format_utils.h"
 #include "locale_zh.h"
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <string>
@@ -20,7 +23,7 @@ fn_influence_setup g_orig_influence_setup = nullptr;
 
 namespace {
 
-// 小型固定槽位原生脏比对表（零堆分配，支持同屏 32 个状态图标同时独立节流）
+// 小型固定槽位原生脏比对表（零堆分配，支持同屏 32 个状态图标独立节流）
 struct StatDirtySlot {
     void* gfx = nullptr;
     void* status = nullptr;
@@ -28,6 +31,8 @@ struct StatDirtySlot {
     uint32_t rate_bits = 0;
     int32_t mod_count = -1;
     int32_t stale_count = -1;
+    int32_t status_count = -1;
+    int32_t tick_z = -1;
 };
 
 constexpr int kMaxStatSlots = 32;
@@ -57,14 +62,14 @@ StatDirtySlot* find_or_alloc_slot(void* gfx) noexcept {
     return slot;
 }
 
+bool is_valid_mod_source(const StatModifierSource& src) noexcept {
+    if (std::fabs(src.Value) < 1e-6f && std::fabs(src.Rate) < 1e-6f) return false;
+    return src.Stat != nullptr || is_unity_alive(src.Card) ||
+           is_unity_alive(src.Character) || is_unity_alive(src.Perk) ||
+           src.TimeOfDay != nullptr;
+}
+
 std::string get_mod_source_name(const StatModifierSource& src) noexcept {
-    if (is_unity_alive(src.Card)) {
-        void* model = read_field<void*>(src.Card, off::InGameCardBase_CardModel);
-        if (is_unity_alive(model)) {
-            std::string n = read_localized_string(model, off::CardData_CardName);
-            if (!n.empty()) return n;
-        }
-    }
     if (src.Stat) {
         void* sm = read_field<void*>(src.Stat, off::InGameStat_StatModel);
         if (is_unity_alive(sm)) {
@@ -72,105 +77,161 @@ std::string get_mod_source_name(const StatModifierSource& src) noexcept {
             if (!n.empty()) return n;
         }
     }
-    if (src.TimeOfDay) return zh::kTime;
-    return zh::kBase;
+    if (is_unity_alive(src.Card)) {
+        void* model = read_field<void*>(src.Card, off::InGameCardBase_CardModel);
+        if (is_unity_alive(model)) {
+            std::string n = read_localized_string(model, off::CardData_CardName);
+            if (!n.empty()) return n;
+        }
+    }
+    if (is_unity_alive(src.Character)) {
+        std::string n = read_localized_string(src.Character, off::PlayerCharacter_CharacterName);
+        if (!n.empty()) return n;
+    }
+    if (is_unity_alive(src.Perk)) {
+        std::string n = read_localized_string(src.Perk, off::CharacterPerk_PerkName);
+        if (!n.empty()) return n;
+    }
+    if (src.TimeOfDay) {
+        std::string s_start = il2cpp_string_to_utf8(
+            read_field<Il2CppString*>(src.TimeOfDay, off::TimeOfDayStatModSource_Start));
+        std::string s_end = il2cpp_string_to_utf8(
+            read_field<Il2CppString*>(src.TimeOfDay, off::TimeOfDayStatModSource_End));
+        if (!s_start.empty() || !s_end.empty()) {
+            return std::string(zh::kTime) + " " + s_start + "~" + s_end;
+        }
+        return zh::kTime;
+    }
+    return {};
 }
 
-std::string format_ingame_stat(void* in_stat, void* model_status) noexcept {
+std::string format_ingame_stat(void* in_stat) noexcept {
     if (!in_stat) return {};
     void* sm = read_field<void*>(in_stat, off::InGameStat_StatModel);
     if (!is_unity_alive(sm)) return {};
 
     using fn_f0 = float (*)(void*, const void*);
-    float cur_val = fn_at<fn_f0>(rva::InGameStat_get_SimpleCurrentValue)(in_stat, nullptr);
-    float cur_rate = fn_at<fn_f0>(rva::InGameStat_get_SimpleRatePerTick)(in_stat, nullptr);
-    Vector2 mm_val = read_field<Vector2>(sm, off::GameStat_MinMaxValue);
-    Vector2 mm_rate = read_field<Vector2>(sm, off::GameStat_MinMaxRate);
+    const float cur_val = fn_at<fn_f0>(rva::InGameStat_get_SimpleCurrentValue)(in_stat, nullptr);
+    const float cur_rate = fn_at<fn_f0>(rva::InGameStat_get_SimpleRatePerTick)(in_stat, nullptr);
+    const Vector2 mm_val = read_field<Vector2>(sm, off::GameStat_MinMaxValue);
+    const float base_val = read_field<float>(in_stat, off::InGameStat_CurrentBaseValue);
+    const float base_rate = read_field<float>(in_stat, off::InGameStat_CurrentBaseRate);
 
-    std::vector<std::string> lines;
+    std::vector<std::string> texts;
+    std::vector<std::string> value_mods;
+    std::vector<std::string> rate_mods;
 
-    // 保留原状态说明
-    if (model_status) {
-        std::string desc = read_localized_string(model_status, off::StatStatus_Description);
-        if (!desc.empty()) lines.push_back(desc);
+    // 1. 收集数值修正与速率修正分栏明细
+    if (std::fabs(base_val) > 1e-6f) {
+        value_mods.push_back(fmt_basic_entry(fmt_float(base_val, false, 2), zh::kBase, "yellow", 2));
+    }
+    if (std::fabs(base_rate) > 1e-6f) {
+        rate_mods.push_back(fmt_rate_entry(base_rate, zh::kBase));
     }
 
-    // 1. 精确数值与 [Min, Max] + 速率 + 触顶/触底预估
-    std::string header = fmt_float(cur_val, false, 2) + " [" + fmt_float(mm_val.x, false, 0) + ", " + fmt_float(mm_val.y, false, 0) + "]";
-    if (std::fabs(cur_rate) > 0.0005f) {
-        header += "  " + color_float(cur_rate, true) + "/" + zh::kTick;
-        if (cur_rate > 0.0f && mm_val.y > cur_val) {
-            header += " [" + std::string(zh::kEst) + " " + fmt_ticks((mm_val.y - cur_val) / cur_rate) + "]";
-        } else if (cur_rate < 0.0f && cur_val > mm_val.x) {
-            header += " [" + std::string(zh::kEst) + " " + fmt_ticks((cur_val - mm_val.x) / (-cur_rate)) + "]";
-        }
-    }
-    lines.push_back(header);
-
-    // 若状态有值域区间，标出当前状态阈值
-    if (model_status) {
-        Vector2Int sr = read_field<Vector2Int>(model_status, off::StatStatus_ValueRange);
-        if (sr.x != 0 || sr.y != 0) {
-            lines.push_back("  " + color_range_int(sr));
-        }
-    }
-
-    // 2. 基础值/基础速率
-    float base_val = read_field<float>(in_stat, off::InGameStat_CurrentBaseValue);
-    float base_rate = read_field<float>(in_stat, off::InGameStat_CurrentBaseRate);
-    if (std::fabs(base_rate) > 0.0005f || std::fabs(base_val - cur_val) > 0.001f) {
-        std::string bstr = fmt_float(base_val, false, 2);
-        if (std::fabs(base_rate) > 0.0005f) {
-            bstr += "  " + color_float(base_rate, true) + "/" + zh::kTick;
-        }
-        if (std::fabs(mm_rate.x) > 0.001f || std::fabs(mm_rate.y) > 0.001f) {
-            bstr += " ([" + fmt_float(mm_rate.x, false, 1) + "," + fmt_float(mm_rate.y, false, 1) + "])";
-        }
-        lines.push_back(fmt_entry(zh::kBase, bstr, 2));
-    }
-
-    // 3. 修正来源拆解（上限展示前 10 条避免爆页）
     auto* mods = read_field<Il2CppListHeader*>(in_stat, off::InGameStat_ModifierSources);
     if (mods && mods->items && mods->size > 0 && mods->size <= 128) {
         const auto* arr = reinterpret_cast<const StatModifierSource*>(
             reinterpret_cast<const uint8_t*>(mods->items) + 0x20);
-        int shown = 0;
-        for (int32_t i = 0; i < mods->size && shown < 10; ++i) {
+        for (int32_t i = 0; i < mods->size; ++i) {
             const auto& m = arr[i];
-            if (std::fabs(m.Value) < 0.001f && std::fabs(m.Rate) < 0.001f) continue;
-            std::string mstr;
-            if (std::fabs(m.Value) >= 0.001f) mstr += color_float(m.Value, true);
-            if (std::fabs(m.Rate) >= 0.001f) {
-                if (!mstr.empty()) mstr += " ";
-                mstr += color_float(m.Rate, true) + "/" + zh::kTick;
+            if (!is_valid_mod_source(m)) continue;
+            std::string src_name = get_mod_source_name(m);
+            if (std::fabs(m.Rate) > 1e-6f) {
+                rate_mods.push_back(fmt_rate_entry(m.Rate, src_name));
             }
-            lines.push_back(fmt_entry(get_mod_source_name(m), mstr, 2));
-            ++shown;
+            if (std::fabs(m.Value) > 1e-6f) {
+                value_mods.push_back(fmt_tooltip_entry(m.Value, src_name, 2));
+            }
         }
     }
 
-    // 4. 重复动作减益（Staleness）
+    // 2. 顶部精确数值与 [Min, Max] + 数值修正分栏
+    std::string stat_name = read_localized_string(sm, off::GameStat_GameName);
+    if (stat_name.empty()) stat_name = get_unity_object_name(sm);
+    texts.push_back(fmt_basic_entry(
+        fmt_float(cur_val, false, 2) + ": [" + fmt_float(mm_val.x, false, 2) + ", " + fmt_float(mm_val.y, false, 2) + "]",
+        stat_name));
+    if (!value_mods.empty()) {
+        texts.push_back(join_lines(value_mods));
+    }
+
+    // 3. 总速率与触顶/触底预估 + 速率修正分栏
+    texts.push_back(fmt_rate(cur_rate, cur_val, mm_val.y, mm_val.x));
+    if (!rate_mods.empty()) {
+        texts.push_back(join_lines(rate_mods));
+    }
+
+    // 4. CurrentStatuses.EffectsOnActions 动作耗时影响
+    auto* statuses = read_field<Il2CppListHeader*>(in_stat, off::InGameStat_CurrentStatuses);
+    if (statuses && statuses->items && statuses->size > 0 && statuses->size <= 32) {
+        auto* sarr = reinterpret_cast<void* const*>(
+            reinterpret_cast<const uint8_t*>(statuses->items) + 0x20);
+        for (int32_t i = 0; i < statuses->size; ++i) {
+            void* st = sarr[i];
+            if (!st) continue;
+            auto* effs = read_field<Il2CppArrayHeader*>(st, off::StatStatus_EffectsOnActions);
+            if (!effs || effs->max_length == 0 || effs->max_length > 32) continue;
+            auto* earr = reinterpret_cast<void* const*>(
+                reinterpret_cast<const uint8_t*>(effs) + 0x20);
+
+            std::vector<std::string> eff_lines;
+            for (uintptr_t j = 0; j < effs->max_length; ++j) {
+                std::string el = fmt_action_duration_modifiers(earr[j], 2);
+                if (!is_whitespace_only(el)) eff_lines.push_back(el);
+            }
+            if (!eff_lines.empty()) {
+                texts.push_back(fmt_basic_entry(zh::kTimeCostModifiers, ""));
+                texts.push_back(join_lines(eff_lines));
+            }
+        }
+    }
+
+    // 5. 新颖度与重复动作减益（UsesNovelty + StalenessMultiplier^n + 恢复刻数与周期）
+    uint8_t uses_novelty = read_field<uint8_t>(sm, off::GameStat_UsesNovelty);
     auto* stales = read_field<Il2CppListHeader*>(in_stat, off::InGameStat_StalenessValues);
-    if (stales && stales->items && stales->size > 0 && stales->size <= 64) {
-        const auto* arr = reinterpret_cast<const StalenessData*>(
+    if (uses_novelty && stales && stales->items && stales->size > 0 && stales->size <= 64) {
+        float stale_mult = read_field<float>(sm, off::GameStat_StalenessMultiplier);
+        int32_t cooldown = read_field<int32_t>(sm, off::GameStat_NoveltyCooldownDuration);
+        int32_t cur_tick_z = 0;
+        void* gm = g_cached_game_manager.get();
+        if (is_unity_alive(gm)) {
+            cur_tick_z = read_field<Vector3Int>(gm, off::GameManager_CurrentTickInfo).z;
+        }
+
+        const auto* sarr = reinterpret_cast<const StalenessData*>(
             reinterpret_cast<const uint8_t*>(stales->items) + 0x20);
-        int shown = 0;
-        for (int32_t i = 0; i < stales->size && shown < 5; ++i) {
-            if (arr[i].Quantity <= 0) continue;
-            std::string act = il2cpp_string_to_utf8(arr[i].ModifierSource);
-            if (act.empty()) continue;
-            if (shown == 0) lines.push_back(std::string(zh::kActionStaleness) + ":");
-            lines.push_back(fmt_entry(act, "x" + std::to_string(arr[i].Quantity), 2));
-            ++shown;
+        std::vector<std::string> stale_lines;
+        if (std::fabs(stale_mult) > 1e-6f) {
+            for (int32_t i = 0; i < stales->size; ++i) {
+                if (sarr[i].Quantity <= -1) continue;
+                std::string act = il2cpp_string_to_utf8(sarr[i].ModifierSource);
+                float mult_val = std::pow(stale_mult, static_cast<float>(sarr[i].Quantity + 1));
+                int32_t rem_ticks = cooldown - cur_tick_z + sarr[i].LastTick +
+                                    std::max(0, sarr[i].Quantity) * cooldown;
+                stale_lines.push_back(fmt_basic_entry(
+                    fmt_float_g3(mult_val) + "x",
+                    "(" + std::string(zh::kEst) + " " + std::to_string(rem_ticks) + "t) " + act,
+                    "yellow", 2));
+            }
+        }
+        if (!stale_lines.empty()) {
+            std::string rate_hint = "(×" + fmt_float(1.0f / stale_mult, false, 2) + "/" +
+                                    std::to_string(cooldown) + "t)";
+            texts.push_back(fmt_basic_entry(zh::kActionStaleness, rate_hint));
+            texts.push_back(join_lines(stale_lines));
         }
     }
 
-    std::string out;
-    for (size_t i = 0; i < lines.size(); ++i) {
-        if (i > 0) out += "\n";
-        out += lines[i];
-    }
-    return out;
+    return "<size=75%>" + join_lines(texts) + "</size>";
+}
+
+void enable_interaction_button(void* host, size_t btn_offset) noexcept {
+    if (!is_unity_alive(host)) return;
+    void* btn = read_field<void*>(host, btn_offset);
+    if (!is_unity_alive(btn)) return;
+    using fn_set_inter = void (*)(void*, bool, const void*);
+    fn_at<fn_set_inter>(rva::Selectable_set_interactable)(btn, true, nullptr);
 }
 
 } // namespace
@@ -202,14 +263,22 @@ void hook_statgfx_update(void* self, const void* method) noexcept {
         float cur_rate = fn_at<fn_f0>(rva::InGameStat_get_SimpleRatePerTick)(parent_stat, nullptr);
         auto* mods = read_field<Il2CppListHeader*>(parent_stat, off::InGameStat_ModifierSources);
         auto* stales = read_field<Il2CppListHeader*>(parent_stat, off::InGameStat_StalenessValues);
+        auto* statuses = read_field<Il2CppListHeader*>(parent_stat, off::InGameStat_CurrentStatuses);
         int32_t mc = mods ? mods->size : 0;
         int32_t sc = stales ? stales->size : 0;
+        int32_t stc = statuses ? statuses->size : 0;
+        int32_t tz = 0;
+        void* gm = g_cached_game_manager.get();
+        if (is_unity_alive(gm)) {
+            tz = read_field<Vector3Int>(gm, off::GameManager_CurrentTickInfo).z;
+        }
 
         uint32_t vb = f2bits(cur_val);
         uint32_t rb = f2bits(cur_rate);
         StatDirtySlot* slot = find_or_alloc_slot(self);
         if (slot->status == model_status && slot->val_bits == vb && slot->rate_bits == rb &&
-            slot->mod_count == mc && slot->stale_count == sc) {
+            slot->mod_count == mc && slot->stale_count == sc &&
+            slot->status_count == stc && slot->tick_z == tz) {
             return; // 纯原生签名未变，零托管分配直接返回
         }
         slot->status = model_status;
@@ -217,19 +286,24 @@ void hook_statgfx_update(void* self, const void* method) noexcept {
         slot->rate_bits = rb;
         slot->mod_count = mc;
         slot->stale_count = sc;
+        slot->status_count = stc;
+        slot->tick_z = tz;
 
         std::string title = read_localized_string(model_status, off::StatStatus_GameName);
         if (title.empty()) {
             void* sm = read_field<void*>(parent_stat, off::InGameStat_StatModel);
             if (is_unity_alive(sm)) title = read_localized_string(sm, off::GameStat_GameName);
         }
-        std::string content = format_ingame_stat(parent_stat, model_status);
-        if (content.empty()) return;
+        std::string desc = read_localized_string(model_status, off::StatStatus_Description);
+        std::string detail = format_ingame_stat(parent_stat);
+        if (detail.empty()) return;
 
-        // 优先直接覆写 TooltipProvider.MyTooltip（走强制写屏障），或通过 SetTooltip 刷新
+        std::string content = is_whitespace_only(desc) ? detail : (desc + "\n" + detail);
+
+        // 优先直接覆写 TooltipProvider.MyTooltip（走强制写屏障且显式写 HoldText=""）
         void* my_tt = read_field<void*>(self, off::TooltipProvider_MyTooltip);
         if (my_tt) {
-            update_tooltip_text(my_tt, title, content);
+            update_tooltip_text(my_tt, title, content, "");
         } else {
             using fn_set_tt = void (*)(void*, Il2CppString*, Il2CppString*, Il2CppString*, int32_t, const void*);
             fn_at<fn_set_tt>(rva::TooltipProvider_SetTooltip)(
@@ -239,16 +313,22 @@ void hook_statgfx_update(void* self, const void* method) noexcept {
 }
 
 void hook_affected_stat_setup(void* self, void* game_stat, float rate_mod, float val_mod, const void* method) noexcept {
-    // Prefix：强制清除 CannotBeInspected，允许玩家点击检视所有隐藏状态
+    // Prefix：强制清除 CannotBeInspected 并开启 InteractionButton.interactable
     try {
         if (is_unity_alive(game_stat)) {
             write_value_field<uint8_t>(game_stat, off::GameStat_CannotBeInspected, 0);
         }
+        enable_interaction_button(self, off::AffectedStatInfo_InteractionButton);
     } catch (...) {}
 
     if (g_orig_affected_setup) {
         g_orig_affected_setup(self, game_stat, rate_mod, val_mod, method);
     }
+
+    // Postfix 兜底：防止原 Setup 内部再将按钮置灰
+    try {
+        enable_interaction_button(self, off::AffectedStatInfo_InteractionButton);
+    } catch (...) {}
 }
 
 void hook_stat_influence_setup(void* self, void* in_stat, const void* method) noexcept {
@@ -264,6 +344,11 @@ void hook_stat_influence_setup(void* self, void* in_stat, const void* method) no
     if (g_orig_influence_setup) {
         g_orig_influence_setup(self, in_stat, method);
     }
+
+    // Postfix：强制开启 InteractionButton.interactable
+    try {
+        enable_interaction_button(self, off::StatInfluenceInfo_InteractionButton);
+    } catch (...) {}
 }
 
 } // namespace csti
