@@ -1,0 +1,32 @@
+name: Build CstiModPatch iOS arm64 dylib
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-ios-dylib:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Verify Xcode iOS SDK
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+
+      - name: Compile CstiModPatch.dylib (arm64, min-ios 15.0)
+        run: |
+          make clean
+          make all
+          ls -lh build/CstiModPatch.dylib
+          nm -gU build/CstiModPatch.dylib || true
+
+      - name: Upload CstiModPatch.dylib artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CstiModPatch-ios-arm64
+          path: build/CstiModPatch.dylib
+          if-no-files-found: error
