@@ -10,10 +10,18 @@ namespace csti {
 // 全局运行时基址（UnityFramework 的 ASLR slide）
 extern uintptr_t g_uf_slide;
 
+#ifdef CSTI_MOCK_TEST
+void* mock_resolve_rva(uint32_t rva_addr) noexcept;
+template <typename Fn>
+inline Fn fn_at(uint32_t rva_addr) noexcept {
+    return reinterpret_cast<Fn>(mock_resolve_rva(rva_addr));
+}
+#else
 template <typename Fn>
 inline Fn fn_at(uint32_t rva_addr) noexcept {
     return reinterpret_cast<Fn>(g_uf_slide + static_cast<uintptr_t>(rva_addr));
 }
+#endif
 
 template <typename T>
 inline T read_field(const void* obj, size_t offset) noexcept {
@@ -27,8 +35,8 @@ inline void write_value_field(void* obj, size_t offset, const T& val) noexcept {
     *reinterpret_cast<T*>(reinterpret_cast<uint8_t*>(obj) + offset) = val;
 }
 
-// 初始化 dlsym 的 il2cpp_* 函数指针
-bool init_il2cpp_api() noexcept;
+// 初始化 il2cpp_* 函数指针（3 级解析：dlopen(uf_path, RTLD_NOLOAD)+dlsym -> RTLD_DEFAULT -> slide+RVA 兜底）
+bool init_il2cpp_api(const char* uf_image_path = nullptr) noexcept;
 
 // UnityEngine.Object 假空校验：读写任意 Unity 对象前强制调用
 inline bool is_unity_alive(const void* obj) noexcept {

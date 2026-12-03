@@ -43,29 +43,43 @@ fn_il2cpp_gchandle_get_target p_gchandle_get_target = nullptr;
 fn_il2cpp_gchandle_free p_gchandle_free = nullptr;
 
 template <typename T>
-bool resolve_sym(T& out, const char* name) noexcept {
-    out = reinterpret_cast<T>(dlsym(RTLD_DEFAULT, name));
+bool resolve_sym(T& out, void* uf_handle, const char* name, uint32_t fallback_rva) noexcept {
+    void* p = nullptr;
+    if (uf_handle) {
+        p = dlsym(uf_handle, name);
+    }
+    if (!p) {
+        p = dlsym(RTLD_DEFAULT, name);
+    }
+    if (!p && g_uf_slide != 0 && fallback_rva != 0) {
+        p = reinterpret_cast<void*>(g_uf_slide + static_cast<uintptr_t>(fallback_rva));
+    }
+    out = reinterpret_cast<T>(p);
     return out != nullptr;
 }
 
 } // namespace
 
-bool init_il2cpp_api() noexcept {
+bool init_il2cpp_api(const char* uf_image_path) noexcept {
+    void* uf_handle = nullptr;
+    if (uf_image_path && uf_image_path[0] != '\0') {
+        uf_handle = dlopen(uf_image_path, RTLD_NOLOAD | RTLD_LAZY);
+    }
     bool ok = true;
-    ok &= resolve_sym(p_domain_get, "il2cpp_domain_get");
-    ok &= resolve_sym(p_domain_get_assemblies, "il2cpp_domain_get_assemblies");
-    ok &= resolve_sym(p_assembly_get_image, "il2cpp_assembly_get_image");
-    ok &= resolve_sym(p_image_get_name, "il2cpp_image_get_name");
-    ok &= resolve_sym(p_class_from_name, "il2cpp_class_from_name");
-    ok &= resolve_sym(p_class_get_type, "il2cpp_class_get_type");
-    ok &= resolve_sym(p_type_get_object, "il2cpp_type_get_object");
-    ok &= resolve_sym(p_is_assignable, "il2cpp_class_is_assignable_from");
-    ok &= resolve_sym(p_object_new, "il2cpp_object_new");
-    ok &= resolve_sym(p_string_new_len, "il2cpp_string_new_len");
-    ok &= resolve_sym(p_wbarrier_set_field, "il2cpp_gc_wbarrier_set_field");
-    ok &= resolve_sym(p_gchandle_new, "il2cpp_gchandle_new");
-    ok &= resolve_sym(p_gchandle_get_target, "il2cpp_gchandle_get_target");
-    ok &= resolve_sym(p_gchandle_free, "il2cpp_gchandle_free");
+    ok &= resolve_sym(p_domain_get, uf_handle, "il2cpp_domain_get", rva::il2cpp_domain_get);
+    ok &= resolve_sym(p_domain_get_assemblies, uf_handle, "il2cpp_domain_get_assemblies", rva::il2cpp_domain_get_assemblies);
+    ok &= resolve_sym(p_assembly_get_image, uf_handle, "il2cpp_assembly_get_image", rva::il2cpp_assembly_get_image);
+    ok &= resolve_sym(p_image_get_name, uf_handle, "il2cpp_image_get_name", rva::il2cpp_image_get_name);
+    ok &= resolve_sym(p_class_from_name, uf_handle, "il2cpp_class_from_name", rva::il2cpp_class_from_name);
+    ok &= resolve_sym(p_class_get_type, uf_handle, "il2cpp_class_get_type", rva::il2cpp_class_get_type);
+    ok &= resolve_sym(p_type_get_object, uf_handle, "il2cpp_type_get_object", rva::il2cpp_type_get_object);
+    ok &= resolve_sym(p_is_assignable, uf_handle, "il2cpp_class_is_assignable_from", rva::il2cpp_class_is_assignable_from);
+    ok &= resolve_sym(p_object_new, uf_handle, "il2cpp_object_new", rva::il2cpp_object_new);
+    ok &= resolve_sym(p_string_new_len, uf_handle, "il2cpp_string_new_len", rva::il2cpp_string_new_len);
+    ok &= resolve_sym(p_wbarrier_set_field, uf_handle, "il2cpp_gc_wbarrier_set_field", rva::il2cpp_gc_wbarrier_set_field);
+    ok &= resolve_sym(p_gchandle_new, uf_handle, "il2cpp_gchandle_new", rva::il2cpp_gchandle_new);
+    ok &= resolve_sym(p_gchandle_get_target, uf_handle, "il2cpp_gchandle_get_target", rva::il2cpp_gchandle_get_target);
+    ok &= resolve_sym(p_gchandle_free, uf_handle, "il2cpp_gchandle_free", rva::il2cpp_gchandle_free);
     return ok;
 }
 

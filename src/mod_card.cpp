@@ -17,6 +17,7 @@ using fn_void_2 = void (*)(void*, void*, const void*);
 fn_void_1 g_orig_card_onhoverenter = nullptr;
 fn_void_1 g_orig_card_onhoverexit = nullptr;
 fn_void_2 g_orig_dragcard_onenddrag = nullptr;
+fn_void_2 g_orig_inspection_setup = nullptr;
 fn_void_1 g_orig_equip_update = nullptr;
 fn_void_1 g_orig_equip_ondisable = nullptr;
 
@@ -330,6 +331,35 @@ void hook_dragcard_onenddrag(void* self, void* pointer, const void* method) noex
     if (g_orig_dragcard_onenddrag) {
         g_orig_dragcard_onenddrag(self, pointer, method);
     }
+}
+
+void hook_inspection_setup(void* self, void* card_base, const void* method) noexcept {
+    if (g_orig_inspection_setup) {
+        g_orig_inspection_setup(self, card_base, method);
+    }
+    try {
+        if (!is_unity_alive(self) || !is_unity_alive(card_base)) return;
+        std::string detail = build_card_detail_text(card_base);
+        if (detail.empty()) return;
+
+        void* desc_tmp = read_field<void*>(self, off::InspectionPopup_DescriptionText);
+        if (!is_unity_alive(desc_tmp)) return;
+
+        static constexpr const char* kDetailSep = "\n<color=#88CCFF>--- 详细数值 ---</color>\n";
+        auto* cur_str = read_field<Il2CppString*>(desc_tmp, off::TMP_Text_m_text);
+        std::string base = il2cpp_string_to_utf8(cur_str);
+        // 防重复叠写：若已含分隔符则先剥离旧块再追加
+        auto sep_pos = base.find(kDetailSep);
+        if (sep_pos != std::string::npos) {
+            base.resize(sep_pos);
+        }
+        std::string merged = base + kDetailSep + "<size=82%>" + detail + "</size>";
+        Il2CppString* new_s = new_il2cpp_string(merged);
+        if (new_s) {
+            using fn_set_text = void (*)(void*, Il2CppString*, const void*);
+            fn_at<fn_set_text>(rva::TMP_Text_set_text)(desc_tmp, new_s, nullptr);
+        }
+    } catch (...) {}
 }
 
 void hook_equip_update(void* self, const void* method) noexcept {

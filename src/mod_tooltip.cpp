@@ -83,13 +83,12 @@ void hook_tooltip_awake(void* self, const void* method) noexcept {
     }
     try {
         if (!is_unity_alive(self)) return;
-        ensure_ui_types();
-
-        // 优先记录手机端 Tooltip 实例（若无则记录任意实例）
+        // 仅绑定手机端存活实例 (IsForPhones == 1)，绝不触碰即将被原版销毁的 PC 实例
         uint8_t is_phone = read_field<uint8_t>(self, off::Tooltip_IsForPhones);
-        if (is_phone || !g_cached_tooltip.valid()) {
-            g_cached_tooltip.set(self);
-        }
+        if (!is_phone) return;
+
+        ensure_ui_types();
+        g_cached_tooltip.set(self);
 
         void* fitter = get_component_in_parent_by_type(self, s_type_fitter);
         if (is_unity_alive(fitter)) {
@@ -112,6 +111,7 @@ void hook_tooltip_lateupdate(void* self, const void* method) noexcept {
     }
     try {
         if (!is_unity_alive(self)) return;
+        if (!read_field<uint8_t>(self, off::Tooltip_IsForPhones)) return;
         int32_t tt_count = read_field<int32_t>(self, off::Tooltip_TooltipCount);
         if (tt_count <= 0) {
             g_second_finger.active = false;

@@ -360,6 +360,7 @@ namespace off {
     constexpr size_t IndexButton_Index                            = 0x54;
     constexpr size_t DismantleActionButton_DropReport             = 0xE0;
     constexpr size_t DismantleActionButton_GM                     = 0x120;
+    constexpr size_t InspectionPopup_DescriptionText              = 0x28;
     constexpr size_t InspectionPopup_CurrentCard                  = 0x178;
     constexpr size_t ExplorationPopup_ExplorationCard             = 0x20;
     constexpr size_t ExplorationPopup_CurrentPhase                = 0x1D4;
@@ -381,6 +382,22 @@ namespace off {
 // 引擎可调用方法 RVA 表 (iOS 1.05.30 UnityFramework 实证)
 // ============================================================================
 namespace rva {
+    // 14 个 il2cpp_* 导出函数精确 RVA（作为 RTLD_LOCAL dlsym 的零失败兜底）
+    constexpr uint32_t il2cpp_assembly_get_image       = 0x0B9A28C;
+    constexpr uint32_t il2cpp_class_is_assignable_from = 0x0B9A2A0;
+    constexpr uint32_t il2cpp_class_from_name          = 0x0B9A2B4;
+    constexpr uint32_t il2cpp_class_get_type           = 0x0B9A31C;
+    constexpr uint32_t il2cpp_domain_get               = 0x0B9A7DC;
+    constexpr uint32_t il2cpp_domain_get_assemblies    = 0x0B9A7E8;
+    constexpr uint32_t il2cpp_gchandle_new             = 0x0B9A9A4;
+    constexpr uint32_t il2cpp_gchandle_get_target      = 0x0B9A9AC;
+    constexpr uint32_t il2cpp_gc_wbarrier_set_field    = 0x0B9A9DC;
+    constexpr uint32_t il2cpp_gchandle_free            = 0x0B9A9F4;
+    constexpr uint32_t il2cpp_object_new               = 0x0B9AAD8;
+    constexpr uint32_t il2cpp_string_new_len           = 0x0B9AB74;
+    constexpr uint32_t il2cpp_type_get_object          = 0x0B9ABE4;
+    constexpr uint32_t il2cpp_image_get_name           = 0x0B9AD74;
+
     constexpr uint32_t CardVisualsManager_GetPrefab = 0x0CA2B78;
     constexpr uint32_t InGameCardBase_set_BlocksRaycasts = 0x0D36AA4;
 
