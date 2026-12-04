@@ -172,5 +172,6 @@ void reset_tooltip_mod_cache() noexcept;
 void reset_card_mod_cache() noexcept;
 void reset_stat_mod_cache() noexcept;
 void reset_action_mod_cache() noexcept;
+void reset_blueprint_mod_cache() noexcept;
 
 } // namespace csti

@@ -1,7 +1,7 @@
 // CstiModPatch.dylib 入口：
 // 1. 定位 UnityFramework ASLR slide；
 // 2. 逐点校验静态补丁入口指令字防版本错配；
-// 3. 解析 il2cpp_* 动态符号并填装 Phase 2A 15 个 __DATA zerofill Hook 指针槽。
+// 3. 解析 il2cpp_* 动态符号并填装 Phase 2A v5 19 个 __DATA zerofill Hook 指针槽（含槽 16/17/18）。
 #include "hook_manifest.h"
 #include "il2cpp_api.h"
 #include <atomic>
@@ -37,6 +37,9 @@ extern fn_influence_setup g_orig_influence_setup;
 extern fn_void_1 g_orig_dismantle_enter;
 extern fn_void_1 g_orig_dismantle_exit;
 extern fn_void_1 g_orig_dismantle_disable;
+extern fn_void_1 g_orig_tp_enter;
+extern fn_void_1 g_orig_tp_exit;
+extern fn_void_1 g_orig_tp_disable;
 
 void hook_gamemanager_awake(void* self, const void* method) noexcept;
 void hook_tooltip_awake(void* self, const void* method) noexcept;
@@ -53,6 +56,9 @@ void hook_stat_influence_setup(void* self, void* in_stat, const void* method) no
 void hook_dismantle_onhoverenter(void* self, const void* method) noexcept;
 void hook_dismantle_onhoverexit(void* self, const void* method) noexcept;
 void hook_dismantle_ondisable(void* self, const void* method) noexcept;
+void hook_tp_onhoverenter(void* self, const void* method) noexcept;
+void hook_tp_onhoverexit(void* self, const void* method) noexcept;
+void hook_tp_ondisable(void* self, const void* method) noexcept;
 
 namespace {
 
@@ -106,9 +112,12 @@ void try_install_hooks(intptr_t slide, const char* uf_image_path) noexcept {
     ok_count += install_slot(HOOK_DISMANTLE_ONHOVERENTER, reinterpret_cast<void*>(&hook_dismantle_onhoverenter), g_orig_dismantle_enter) ? 1 : 0;
     ok_count += install_slot(HOOK_DISMANTLE_ONHOVEREXIT, reinterpret_cast<void*>(&hook_dismantle_onhoverexit), g_orig_dismantle_exit) ? 1 : 0;
     ok_count += install_slot(HOOK_DISMANTLE_ONDISABLE, reinterpret_cast<void*>(&hook_dismantle_ondisable), g_orig_dismantle_disable) ? 1 : 0;
+    ok_count += install_slot(HOOK_TP_ONHOVERENTER, reinterpret_cast<void*>(&hook_tp_onhoverenter), g_orig_tp_enter) ? 1 : 0;
+    ok_count += install_slot(HOOK_TP_ONHOVEREXIT, reinterpret_cast<void*>(&hook_tp_onhoverexit), g_orig_tp_exit) ? 1 : 0;
+    ok_count += install_slot(HOOK_TP_ONDISABLE, reinterpret_cast<void*>(&hook_tp_ondisable), g_orig_tp_disable) ? 1 : 0;
 
     g_installed = true;
-    os_log_info(OS_LOG_DEFAULT, "[CstiModPatch] Phase 2A 热修初始化完成: 激活 %d/16 个静态 Hook 槽 (slide=0x%lx)",
+    os_log_info(OS_LOG_DEFAULT, "[CstiModPatch] Phase 2A v5 热修初始化完成: 激活 %d/21 个静态 Hook 槽 (预期 19/21, slide=0x%lx)",
                 ok_count, static_cast<unsigned long>(g_uf_slide));
 }
 

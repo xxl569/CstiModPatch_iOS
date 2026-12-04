@@ -23,6 +23,7 @@ CPP_SRCS := src/il2cpp_api.cpp \
             src/mod_card.cpp \
             src/mod_stat.cpp \
             src/mod_action.cpp \
+            src/mod_blueprint.cpp \
             src/entry.cpp
 
 ASM_SRCS := src/trampoline_arm64.S

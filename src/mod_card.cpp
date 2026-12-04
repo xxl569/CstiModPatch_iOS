@@ -14,6 +14,7 @@
 namespace csti {
 
 void reset_tooltip_page() noexcept;
+std::string build_blueprint_insight_text(void* card_model) noexcept;
 
 using fn_void_1 = void (*)(void*, const void*);
 using fn_void_2 = void (*)(void*, void*, const void*);
@@ -632,6 +633,16 @@ std::string build_card_detail_text(void* card_base) noexcept {
         Vector2 dmg = read_field<Vector2>(model, off::CardData_WeaponDamage);
         float reach = read_field<float>(model, off::CardData_WeaponReach);
         texts.push_back(fmt_weapon_stats(clash, dmg, reach));
+    }
+
+    // ------------------------------------------------------------------------
+    // 7. 蓝图配方与成品用途透视（v5：覆盖蓝图栏、场上施工蓝图长按与施工/检视弹窗）
+    // ------------------------------------------------------------------------
+    if (card_type == off::kCardTypes_Blueprint) {
+        std::string bp_insight = build_blueprint_insight_text(model);
+        if (!is_whitespace_only(bp_insight)) {
+            texts.push_back(bp_insight);
+        }
     }
 
     return join_lines(texts);

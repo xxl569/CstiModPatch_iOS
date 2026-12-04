@@ -13,6 +13,7 @@ struct Il2CppObject {
     void* klass;
     void* monitor;
 };
+static_assert(offsetof(Il2CppObject, klass) == 0x0, "Il2CppObject::klass 必须位于 +0x0");
 
 struct Il2CppString {
     Il2CppObject object;
@@ -327,6 +328,84 @@ struct CardStateChange {
 };
 static_assert(sizeof(CardStateChange) == 0x70, "CardStateChange 必须为 0x70 字节");
 
+// BlueprintElement 208 (0xD0) 字节值结构体 (il2cpp.h & 0xC1C770: mov w25, #0xd0 反汇编实证)
+struct BlueprintElement {
+    void* RequiredCard;                         // +0x00 (CardData*)
+    void* RequiredTabGroup;                     // +0x08 (CardTabGroup*)
+    int32_t RequiredQuantity;                   // +0x10
+    int32_t Spoilage;                           // +0x14
+    int32_t Usage;                              // +0x18
+    int32_t Fuel;                               // +0x1C
+    int32_t Progress;                           // +0x20
+    int32_t Special1;                           // +0x24
+    int32_t Special2;                           // +0x28
+    int32_t Special3;                           // +0x2C
+    int32_t Special4;                           // +0x30
+    uint8_t DontSpend;                          // +0x34
+    uint8_t _pad0[3];                           // +0x35..+0x37
+    LiquidContentCondition RequiredLiquidContent; // +0x38 (32B)
+    CardStateChange EffectOnIngredient;         // +0x58 (0x70B)
+    uint8_t LiquidBecomesResult;                // +0xC8
+    uint8_t _pad1[7];                           // +0xC9..+0xCF
+};
+static_assert(sizeof(BlueprintElement) == 0xD0, "BlueprintElement 步长必须精确为 0xD0 字节");
+static_assert(offsetof(BlueprintElement, RequiredCard) == 0x00, "BlueprintElement.RequiredCard 偏移校验");
+static_assert(offsetof(BlueprintElement, RequiredTabGroup) == 0x08, "BlueprintElement.RequiredTabGroup 偏移校验");
+static_assert(offsetof(BlueprintElement, RequiredQuantity) == 0x10, "BlueprintElement.RequiredQuantity 偏移校验");
+static_assert(offsetof(BlueprintElement, DontSpend) == 0x34, "BlueprintElement.DontSpend 偏移校验");
+static_assert(offsetof(BlueprintElement, RequiredLiquidContent) == 0x38, "BlueprintElement.RequiredLiquidContent 偏移校验");
+static_assert(offsetof(BlueprintElement, EffectOnIngredient) == 0x58, "BlueprintElement.EffectOnIngredient 偏移校验");
+static_assert(offsetof(BlueprintElement, LiquidBecomesResult) == 0xC8, "BlueprintElement.LiquidBecomesResult 偏移校验");
+
+// CardDrop 16 (0x10) 字节值结构体 (il2cpp.h & 0xC30864: add x23, x23, #0x10 反汇编实证)
+struct CardDrop {
+    void* DroppedCard;   // +0x00 (CardData*)
+    Vector2Int Quantity; // +0x08
+};
+static_assert(sizeof(CardDrop) == 0x10, "CardDrop 步长必须精确为 0x10 字节");
+static_assert(offsetof(CardDrop, DroppedCard) == 0x00, "CardDrop.DroppedCard 偏移校验");
+static_assert(offsetof(CardDrop, Quantity) == 0x08, "CardDrop.Quantity 偏移校验");
+
+// CardOnBoardCondition 16 (0x10) 字节值结构体 (il2cpp.h & 0xC2D07C: add x26, x26, #0x10 反汇编实证)
+struct CardOnBoardCondition {
+    void* TriggerCard;          // +0x00 (CardData*)
+    uint8_t OnlyInHand;         // +0x08
+    uint8_t NotInHand;          // +0x09
+    uint8_t ExcludeInventories; // +0x0A
+    uint8_t Inverted;           // +0x0B
+    uint8_t _pad[4];            // +0x0C..+0x0F
+};
+static_assert(sizeof(CardOnBoardCondition) == 0x10, "CardOnBoardCondition 步长必须精确为 0x10 字节");
+static_assert(offsetof(CardOnBoardCondition, TriggerCard) == 0x00, "CardOnBoardCondition.TriggerCard 偏移校验");
+static_assert(offsetof(CardOnBoardCondition, Inverted) == 0x0B, "CardOnBoardCondition.Inverted 偏移校验");
+
+// TagOnBoardCondition 16 (0x10) 字节值结构体 (il2cpp.h & 0xC2D5F0: add x26, x26, #0x10 反汇编实证)
+struct TagOnBoardCondition {
+    void* TriggerTag;           // +0x00 (CardTag*)
+    uint8_t OnlyInHand;         // +0x08
+    uint8_t NotInHand;          // +0x09
+    uint8_t ExcludeInventories; // +0x0A
+    uint8_t Inverted;           // +0x0B
+    uint8_t _pad[4];            // +0x0C..+0x0F
+};
+static_assert(sizeof(TagOnBoardCondition) == 0x10, "TagOnBoardCondition 步长必须精确为 0x10 字节");
+static_assert(offsetof(TagOnBoardCondition, TriggerTag) == 0x00, "TagOnBoardCondition.TriggerTag 偏移校验");
+static_assert(offsetof(TagOnBoardCondition, Inverted) == 0x0B, "TagOnBoardCondition.Inverted 偏移校验");
+
+// StatValueTrigger 24 (0x18) 字节值结构体 (il2cpp.h & 0xC2C68C: add x27, x27, #0x18 反汇编实证)
+struct StatValueTrigger {
+    void* Stat;                // +0x00 (GameStat*)
+    Vector2 TriggerRange;      // +0x08
+    uint8_t NotifyWhenNotMet;  // +0x10
+    uint8_t HideAllWhenNotMet; // +0x11
+    uint8_t _pad[6];           // +0x12..+0x17
+};
+static_assert(sizeof(StatValueTrigger) == 0x18, "StatValueTrigger 步长必须精确为 0x18 字节");
+static_assert(offsetof(StatValueTrigger, Stat) == 0x00, "StatValueTrigger.Stat 偏移校验");
+static_assert(offsetof(StatValueTrigger, TriggerRange) == 0x08, "StatValueTrigger.TriggerRange 偏移校验");
+static_assert(offsetof(StatValueTrigger, NotifyWhenNotMet) == 0x10, "StatValueTrigger.NotifyWhenNotMet 偏移校验");
+static_assert(offsetof(StatValueTrigger, HideAllWhenNotMet) == 0x11, "StatValueTrigger.HideAllWhenNotMet 偏移校验");
+
 // ============================================================================
 // 字段偏移表 (全部来自 iOS 1.05.30 dump.cs 实证)
 // ============================================================================
@@ -365,9 +444,11 @@ namespace off {
     constexpr size_t TooltipText_NormalizedHoldTime = 0x24;
     constexpr size_t TooltipText_HoldText           = 0x28;
 
-    // TooltipProvider
+    // TooltipProvider & MenuCardPreview
     constexpr size_t TooltipProvider_MyTooltip = 0x18;
     constexpr size_t TooltipProvider_IsHovered = 0x20;
+    constexpr size_t MenuCardPreview_NoTooltip      = 0x31;
+    constexpr size_t MenuCardPreview_AssociatedCard = 0x60;
 
     // Tooltip
     constexpr size_t Tooltip_IsForPhones    = 0x18;
@@ -400,6 +481,7 @@ namespace off {
 
     // CardData
     constexpr size_t CardData_CardName                   = 0x20;
+    constexpr size_t CardData_CardDescription            = 0x40;
     constexpr size_t CardData_CardType                   = 0x78;
     constexpr size_t CardData_ObjectWeight               = 0x7C;
     constexpr size_t CardData_WeightReductionWhenEquipped= 0x80;
@@ -415,17 +497,39 @@ namespace off {
     constexpr size_t CardData_SpecialDurability3         = 0x168;
     constexpr size_t CardData_SpecialDurability4         = 0x170;
     constexpr size_t CardData_DismantleActions           = 0x188;
+    constexpr size_t CardData_PassiveStatEffects         = 0x198;
     constexpr size_t CardData_LocalCounterEffects        = 0x1B8;
     constexpr size_t CardData_MaxLiquidCapacity          = 0x1CC;
     constexpr size_t CardData_CannotEmpty                = 0x1D0;
     constexpr size_t CardData_MaxWeightCapacity          = 0x21C;
     constexpr size_t CardData_ContentWeightReduction     = 0x220;
     constexpr size_t CardData_CookingConditions          = 0x298;
+    constexpr size_t CardData_ExplicitBlueprintNeeded    = 0x358;
+    constexpr size_t CardData_BlueprintCardConditions    = 0x360;
+    constexpr size_t CardData_BlueprintTagConditions     = 0x368;
+    constexpr size_t CardData_BlueprintStatConditions    = 0x370;
+    constexpr size_t CardData_BlueprintStages            = 0x390;
+    constexpr size_t CardData_BuildingDaytimeCost        = 0x3A8;
+    constexpr size_t CardData_BlueprintResult            = 0x3C0;
+    constexpr size_t CardData_BlueprintUnlockSunsCost    = 0x3E0;
     constexpr size_t CardData_ExplorationResults         = 0x3E8;
     constexpr size_t CardData_IsWeapon                   = 0x408;
     constexpr size_t CardData_BaseClashValue             = 0x424;
     constexpr size_t CardData_WeaponReach                = 0x448;
     constexpr size_t CardData_WeaponDamage               = 0x44C;
+    constexpr size_t CardData_IsArmor                    = 0x528;
+    constexpr size_t CardData_ArmorValues                = 0x530;
+
+    // BlueprintStage / CardTabGroup / CardTag / ArmorValues (il2cpp.h & ARM64 反汇编实证)
+    constexpr size_t BlueprintStage_RequiredElements     = 0x10;
+    constexpr size_t CardTabGroup_TabName                = 0x18;
+    constexpr size_t CardTag_InGameName                  = 0x18;
+    constexpr size_t ArmorValues_HeadArmor               = 0x10;
+    constexpr size_t ArmorValues_TorsoArmor              = 0x24;
+    constexpr size_t ArmorValues_LArmArmor               = 0x34;
+    constexpr size_t ArmorValues_RArmArmor               = 0x44;
+    constexpr size_t ArmorValues_LLegArmor               = 0x54;
+    constexpr size_t ArmorValues_RLegArmor               = 0x64;
 
     // OptionalFloatValue / DurabilityStat
     constexpr size_t OptionalFloatValue_Active           = 0x10;

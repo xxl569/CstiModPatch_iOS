@@ -291,6 +291,7 @@ void reset_all_scene_caches() noexcept {
     reset_card_mod_cache();
     reset_stat_mod_cache();
     reset_action_mod_cache();
+    reset_blueprint_mod_cache();
 }
 
 } // namespace csti

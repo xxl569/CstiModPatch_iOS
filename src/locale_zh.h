@@ -55,6 +55,32 @@ constexpr const char* kWeaponReach           = "距离";
 constexpr const char* kPaused                = "已暂停";
 constexpr const char* kUnknownCard           = "未知卡牌(可能为环境)";
 
+// v5 蓝图配方与成品用途透视词条
+constexpr const char* kUnlockConditions      = "解锁条件";
+constexpr const char* kPrereqBlueprint       = "前置蓝图";
+constexpr const char* kNeedCard              = "需要卡牌";
+constexpr const char* kExcludeCard           = "不可持有";
+constexpr const char* kNeedTag               = "需要标签";
+constexpr const char* kExcludeTag            = "不可拥有标签";
+constexpr const char* kSunsCost              = "太阳解锁";
+constexpr const char* kCraftRecipe           = "制作配方";
+constexpr const char* kStagePrefix           = "阶段";
+constexpr const char* kDontSpend             = "(不消耗)";
+constexpr const char* kBuildTime             = "建造耗时";
+constexpr const char* kProductAndUsage       = "成品与用途";
+constexpr const char* kCardUsage             = "用途与属性";
+constexpr const char* kContentWeightRed      = "容器减重";
+constexpr const char* kArmorStats            = "护甲防护";
+constexpr const char* kArmorHead             = "头";
+constexpr const char* kArmorTorso            = "躯干";
+constexpr const char* kArmorLArm             = "左臂";
+constexpr const char* kArmorRArm             = "右臂";
+constexpr const char* kArmorLLeg             = "左腿";
+constexpr const char* kArmorRLeg             = "右腿";
+constexpr const char* kPassiveStatEffects    = "被动状态加成";
+constexpr const char* kMainActions           = "主要动作";
+constexpr const char* kBlueprintSubTag       = "(蓝图)";
+
 // CardTypes 枚举紧凑中文标签（对齐 PC 原版 (CardType)CardName 语义）
 inline const char* card_type_name(int32_t card_type) noexcept {
     switch (card_type) {
